@@ -1,0 +1,192 @@
+{
+  "schema_version": "1.0",
+  "competition_version": "p4",
+  "dataset_id": "submission",
+  "source": "tutorial",
+  "products": [
+    "EMERALDS",
+    "TOMATOES"
+  ],
+  "metadata": {
+    "fixture": "First three tutorial snapshots for log selection tests."
+  },
+  "ticks": [
+    {
+      "timestamp": 0,
+      "day": -1,
+      "products": {
+        "TOMATOES": {
+          "product": "TOMATOES",
+          "bids": [
+            {
+              "price": 4999,
+              "volume": 6
+            },
+            {
+              "price": 4998,
+              "volume": 19
+            }
+          ],
+          "asks": [
+            {
+              "price": 5013,
+              "volume": 6
+            },
+            {
+              "price": 5014,
+              "volume": 19
+            }
+          ],
+          "mid_price": 5006.0
+        },
+        "EMERALDS": {
+          "product": "EMERALDS",
+          "bids": [
+            {
+              "price": 9992,
+              "volume": 15
+            },
+            {
+              "price": 9990,
+              "volume": 30
+            }
+          ],
+          "asks": [
+            {
+              "price": 10008,
+              "volume": 15
+            },
+            {
+              "price": 10010,
+              "volume": 30
+            }
+          ],
+          "mid_price": 10000.0
+        }
+      },
+      "market_trades": {},
+      "observations": {
+        "plain": {},
+        "conversion": {}
+      }
+    },
+    {
+      "timestamp": 100,
+      "day": -1,
+      "products": {
+        "EMERALDS": {
+          "product": "EMERALDS",
+          "bids": [
+            {
+              "price": 9992,
+              "volume": 13
+            },
+            {
+              "price": 9990,
+              "volume": 30
+            }
+          ],
+          "asks": [
+            {
+              "price": 10008,
+              "volume": 13
+            },
+            {
+              "price": 10010,
+              "volume": 30
+            }
+          ],
+          "mid_price": 10000.0
+        },
+        "TOMATOES": {
+          "product": "TOMATOES",
+          "bids": [
+            {
+              "price": 5000,
+              "volume": 5
+            },
+            {
+              "price": 4998,
+              "volume": 23
+            }
+          ],
+          "asks": [
+            {
+              "price": 5013,
+              "volume": 5
+            },
+            {
+              "price": 5014,
+              "volume": 23
+            }
+          ],
+          "mid_price": 5006.5
+        }
+      },
+      "market_trades": {},
+      "observations": {
+        "plain": {},
+        "conversion": {}
+      }
+    },
+    {
+      "timestamp": 200,
+      "day": -1,
+      "products": {
+        "EMERALDS": {
+          "product": "EMERALDS",
+          "bids": [
+            {
+              "price": 9992,
+              "volume": 13
+            },
+            {
+              "price": 9990,
+              "volume": 21
+            }
+          ],
+          "asks": [
+            {
+              "price": 10008,
+              "volume": 13
+            },
+            {
+              "price": 10010,
+              "volume": 21
+            }
+          ],
+          "mid_price": 10000.0
+        },
+        "TOMATOES": {
+          "product": "TOMATOES",
+          "bids": [
+            {
+              "price": 5000,
+              "volume": 10
+            },
+            {
+              "price": 4999,
+              "volume": 20
+            }
+          ],
+          "asks": [
+            {
+              "price": 5013,
+              "volume": 10
+            },
+            {
+              "price": 5015,
+              "volume": 20
+            }
+          ],
+          "mid_price": 5006.5
+        }
+      },
+      "market_trades": {},
+      "observations": {
+        "plain": {},
+        "conversion": {}
+      }
+    }
+  ]
+}

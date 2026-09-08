@@ -1,200 +1,87 @@
 # IMC Prosperity 4
 
-IMC Prosperity is an algorithmic trading competition run by IMC Trading. It runs
-over five rounds plus a tutorial and draws more than 22,000 teams. Each round
-adds new tradeable products and a separate manual trading puzzle. Rounds last 48
-to 72 hours. This repository is our team's workspace for Prosperity 4: the Python
-traders we submitted, a Rust backtester that runs them against historical order
-book data, the options and volatility tooling we built for the voucher products
-and the research pipeline behind the decisions. After Rounds 1 and 2, the team
-placed in the top 32 for manual trading and the top 20 in the UK. These were
-interim results, not the final overall placement.
+After the first two rounds in April 2026, our team was **in the top 32 worldwide for manual trading** and **in the UK top 20 overall**.
 
-## The team
+I worked on options pricing and counterparty signals. I used an existing [Rust backtester](backtester/) to replay our submissions. I later checked how the expiry date and the fill rules affected the Round 4 result.
 
-Authorship is preserved in the git history. A `.mailmap` at the repository root
-consolidates each contributor's several git identities under one name.
+- I reproduced the Round 4 submission’s daily P&L and fill counts across **30,000 order book snapshots**.
+- Correcting the expiry clock cut simulated P&L by **13,419**. Filling orders only against visible depth cut it by another **19,575**. The two underlying products accounted for 99.2% of that second change.
 
-- Muhammad Taha ([@TahaKhanM](https://github.com/TahaKhanM))
-- Andy Si ([@andy586586](https://github.com/andy586586))
-- Arham Shuaib ([@javaxhaskell](https://github.com/javaxhaskell))
-- Mahmoud Khoder ([@Mkhod51](https://github.com/Mkhod51))
-- Ryan Whalen
+## Round 4 results
 
-## What is in here
+We tuned the strategy on **all three days**. The figures below measure sensitivity on that development sample. They give no estimate of performance on unseen days or official competition P&L.
 
-### Rust backtest harness (`prosperity_rust_backtester/src/`)
+| Starting days to expiry | Fill model | Day 1 | Day 2 | Day 3 | Total P&L |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 7, 7, 7 | Depth and trades | 68,985.50 | 110,025.50 | 49,499.50 | 228,510.50 |
+| 7, 6, 5 | Depth and trades | 68,985.50 | 89,936.00 | 56,170.00 | 215,091.50 |
+| 7, 6, 5 | Visible depth only | 63,999.50 | 82,697.00 | 48,820.00 | 195,516.50 |
 
-The centerpiece. It runs the exact Python `Trader` class we submitted to IMC
-against historical order book data, so iteration is fast, deterministic and
-local instead of waiting on the hosted environment. `src/pytrader.rs` embeds a
-Python interpreter through pyo3, loads the trader file, calls `Trader.run(state)`
-each tick and normalizes the `(orders, conversions, traderData)` tuple that IMC
-expects. `src/runner.rs` matches orders against the book, applies fills and
-writes per-run artifacts (metrics, a submission log and PnL by product). It is
-about 5,000 lines of Rust across seven modules, driven by a Makefile. One
-command replays a full trading day in a few seconds.
+Each day starts flat with a fresh trader. After 10,000 snapshots we mark inventory at the last available midpoint and add cash.
 
-### Options and volatility tooling (`prosperity_rust_backtester/scripts/round4_options/`)
+Restarting the [submission] resets expiry to seven days. Following the [round notes] instead cost 20,089.50 on day two and gained 6,670.50 on day three. With that schedule fixed, removing inferred fills cost 13,040 on Hydrogel and 6,377 on Velvetfruit. Of the ten listed calls, only the 5,200 strike changed on net, by 158. Earlier fills change later orders, so these differences include the trader’s response.
 
-Stateless, standard-library-only Python for the voucher products (European call
-vouchers on an underlying) and the manual exotics:
+## Walk through the strategies
 
-- `bs.py`: Black-Scholes call and put pricer with an implied volatility solver.
-- `vol_surface_fit.py`: per-tick quadratic smile fit that extracts the at-the-money
-  implied vol, skew, convexity and per-strike residuals.
-- `parity_scan.py`: put-call parity and identity checks (intrinsic floor, upper
-  bound, monotonicity and butterfly convexity).
-- `exotic_pricers.py`: closed-form fair values for the Round 4 manual puzzle, a
-  chooser option (K=50), a binary put (K=40, pays 10) and a down-and-out barrier
-  put (K=45, barrier 35).
-- `stat_tests.py`: stationarity, Hurst exponent, Ornstein-Uhlenbeck half-life,
-  variance ratio and spectral peak, all without third-party dependencies.
+### Round 4 · Pricing and execution
 
-### Counterparty intelligence (`round4_options/counterparty_scan.py`, `per_mark_features.py`)
+Start with `Trader.run` in [the Round 4 trader](strategies/round4.py). The first row of the table gives the [original replay results][evidence] I used to check the refactor.
 
-Round 4 was the round where the exchange disclosed counterparty IDs: every other
-participant is named `Mark <NN>`. We built per-counterparty horizon PnL analysis
-over three days of historical trades and found participants worth trading around:
+1. **Fair values.** Hydrogel blends a 10,000 anchor with prices at large resting orders. Velvetfruit smooths the microprice, weighting each best quote by the size opposite it. Imbalance across two book levels shifts the estimate by up to one tick. Trades by selected counterparties shift quotes by side and size. The effect halves every 46 ticks.
+2. **Call prices.** For six central strikes, `smile_orders` estimates the intercept of a quadratic volatility smile in log-moneyness. Slope and curvature depend on expiry. The trader excludes low-vega quotes, removes strike biases and weights the remaining implied volatilities by vega before repricing. The 4,000 and 4,500 calls use a separate rule for buying near intrinsic value.
+3. **Order sizes.** Either side can fill alone. With position `p` and limit `L`, intrinsic-value orders and smile quotes share `L − p` units of buying capacity and `L + p` of selling capacity. When the smoothed and live spot prices disagree, the trader drops a smile quote that would cross its own intrinsic-value order.
 
-- Mark 14 is an informed bot: about +49,777 in horizon-500 PnL over three days,
-  +5.71 per unit, winning on both sides of HYDROGEL_PACK and VELVETFRUIT_EXTRACT.
-  When it trades, we lean with its flow.
-- Mark 38 is the mirror image: about -41,696, -8.34 per unit. We take the other
-  side of its prints.
-- Mark 67 is buy-only on VELVETFRUIT_EXTRACT (1,510 buys and 0 sells), so we lean
-  long when it prints.
+### [Round 3](strategies/round3.py) · Auction bids and the first smile
 
-We shipped this as a live signal in the Round 4 trader rather than leaving it as
-a note. We also checked and rejected a time-of-day angle: no Mark concentrates
-more than 14% of its trades in any hour bucket, so the trader does not gate on
-time. The full numbers are in
-`prosperity-research/03_eda/round4/headline_findings.md`.
+A first bid must beat the seller’s reserve. Assuming equally likely reserves from 670 to 920 in steps of five, **791** beats one more reserve than 790 and maximises expected payoff at **63.24**. The second bid depends on the rival mean. Its conditional payoff needs an award probability before we can combine the two.
 
-### Market-making strategies (`submissions/`, `prosperity_rust_backtester/traders/`)
+The [Round 3 trader] gave each new smile estimate 40% weight. Cutting this to 0.03% in Round 4 extended a shock’s half-life from 1.36 to about 2,310 updates. We could still fade a jump at one strike without shifting the entire curve.
 
-The shipped traders make markets around estimated fair values with inventory
-control:
+### [Round 1](strategies/round1.py) and [Round 2](strategies/round2.py) · Carrying inventory
 
-- HYDROGEL_PACK is anchored but not pinned to 10,000. Fair value is an EMA
-  (half-life 200) clamped to [9,980, 10,010] and seeded at 9,991, with
-  position-dependent quote skew.
-- VELVETFRUIT_EXTRACT uses a wall-mid fair value, the mid of the highest-volume
-  resting levels, which led next-tick mid moves with a regression slope of 0.77
-  across three days.
-- Both skew quotes on top-two order book imbalance, with the skew coefficient fit
-  from data (t-statistic 35 on HYDROGEL, 20 on VELVETFRUIT) and capped at two
-  ticks.
+Pepper rose about 1,000 each day. Holding the 80-unit limit would explain roughly 80,000 of daily P&L before costs. The [shared execution rules](strategies/market.py) offer only Pepper above the inventory target and quote Ash on both sides around 10,000.
 
-Each block sits behind a feature flag in `traderData` so it can be toggled
-without redeploying. The parameters and the rejection gate each one passed are in
-`prosperity-research/04_signal_notes/round3/ship_now.md`.
+Round 1 projects Pepper’s drift from its first two-sided quote. Round 2 counts trades above the previous midpoint as buys and those below as sells. Signed volume decays by 14% per tick and shifts both price and target. Ash fades deviations from a 20-observation average.
 
-### Research pipeline (`prosperity-research/`)
+| Three daily replays | Archived trader | Simplified trader | Difference |
+| --- | ---: | ---: | ---: |
+| [Round 1 original] | 297,551.00 | 291,335.00 | −6,216.00 |
+| [Round 2 baseline] | 309,956.50 | 297,248.00 | −12,708.50 |
 
-A numbered workflow from raw CSVs through assumptions, EDA, signal notes with
-explicit rejection gates, validation, execution-risk analysis and dated
-experiment logs. This is where the discipline under deadline shows. Several
-signals that looked good in EDA were held out of the first submission on purpose.
-An implied-vol residual scalp was dropped because the backtester's fill model
-over-reported it. A deep in-the-money overlay was dropped because its settlement
-semantics were not yet verified against the hosted exchange.
-`prosperity-research/README.md` is the map.
+Replacing symmetric Pepper quotes with the inventory target raised Round 2 P&L from 283,559.50 to 297,248.00. Pepper still accounted for 9,454.50 of the remaining gap. Both columns use the same data and matcher. Several spread rules, cooldowns and timing assumptions changed together. The simulator excludes the blind auction.
 
-### Manual round work (`round3_manual_research/`, `prosperity_rust_backtester/traders/Round4/manual_trading_sims/`)
+## [Research](research/)
 
-Each round has a manual puzzle that is independent of the algorithmic trader. We
-solved them by simulation: the Round 3 sealed-bid puzzle by searching bid pairs
-against an assumed distribution of opponent bids and the Round 4 Aether Crystal
-options by pricing the chooser, binary put and knockout put directly with the
-exotic pricers above.
+- [Voucher panel](research/build_voucher_panel.py) and [smile fit](research/vol_surface_fit.py) estimate the full curve at each snapshot. Median at-the-money implied volatility was 23.48% across 30,000 snapshots.
+- [Counterparty study](research/counterparty_scan.py) measures price moves five and twenty ticks after trades. Mark 67’s Velvetfruit purchases gained 1.19 per unit after five ticks, but [shuffling identities] gave a one-sided p-value of 0.47. We dropped the signal.
+- [Vanilla](research/bs.py) and [exotic](research/exotic_pricers.py) pricers cover implied volatility, choosers, digital puts and knockout puts. The [numerical notes](research/README.md) explain the boundary cases.
 
-## Repository map
+## [Backtester](backtester/) and reproduction
 
-```text
-.
-├── prosperity_rust_backtester/   Rust backtester, submitted traders and options tooling
-│   ├── src/                        the harness (pytrader.rs runs the trader, runner.rs matches orders)
-│   ├── traders/                    per-round trader variants and single-idea probes
-│   ├── scripts/round4_options/     Black-Scholes, vol surface, parity, exotics, counterparty analysis
-│   ├── datasets/                   canonical historical round data the backtester reads from
-│   └── Makefile                    per-round run targets
-├── prosperity-research/          numbered research pipeline (assumptions, EDA, signals, validation, logs)
-├── submissions/                  traders submitted to the IMC portal, as uploaded
-├── round3_manual_research/       Round 3 manual-puzzle simulation notebooks
-├── official_replays/             logs pulled back from the official exchange, kept as reference
-├── archive/                      Round 1 and 2 material, kept for reference only
-├── vendor/                       adapted third-party tools (jmerle's Python backtester and visualizer)
-├── docs/competition/             frozen competition-era agent instructions, context and briefings
-├── scripts/                      cross-tool probe and environment-setup helpers
-├── environment.yml               conda environment
-└── .mailmap                      contributor identity consolidation
+The [Rust matcher](backtester/src/runner.rs) calls Python through [PyO3](backtester/src/pytrader.rs) once per snapshot. A trade can fill an order now but becomes visible to the strategy only at the next decision. The [replay guide](backtester/README.md) covers queue assumptions, continuous runs and archived traders.
+
+From the repository root, use Python 3.11 or newer with a linkable Python library and stable Rust.
+
+```sh
+python3 replay.py --compare --check
+make -C backtester round1 round2 PRODUCTS=full
+python3 strategies/round3.py
 ```
 
-## Running it
+[replay.py](replay.py) saves each configuration under `backtester/runs/` and checks daily tick counts, fills, P&L and product differences against [the recorded results](tests/round4_results.json).
 
-### Setup
+## Team and credits
 
-The Rust backtester needs a Rust toolchain and a Python interpreter (it embeds
-Python to run the trader). The full analysis environment is captured in
-`environment.yml`:
+Muhammad Taha, Andy Si, Arham Shuaib, Mahmoud Khoder and Ryan Whalen.
 
-```bash
-conda env create -f environment.yml
-conda activate prosperity
-```
+The engine adapts [GeyzsoN’s backtester](https://github.com/GeyzsoN/prosperity_rust_backtester). The [competition archive] preserves the original submissions, hosted replays, research notebooks and [Round 5 experiments].
 
-Install Rust once with rustup if you do not have it:
-
-```bash
-curl https://sh.rustup.rs -sSf | sh
-```
-
-### Build and replay a strategy
-
-From the backtester directory, this builds the harness and replays the shipped
-Round 4 trader against Round 4 day 1 order book data:
-
-```bash
-cd prosperity_rust_backtester
-make round4 TRADER=../submissions/r4_final_v01_imc_upload.py DAY=1
-```
-
-On this dataset it returns about 69,000 in PnL and prints a per-product
-breakdown (HYDROGEL_PACK, VELVETFRUIT_EXTRACT and the vouchers). The macOS
-`make` targets build through a wrapper and write Rust artifacts outside the repo;
-see `prosperity_rust_backtester/README.md` for the details and the other round
-targets.
-
-### Run an analysis script
-
-The options tooling is standard-library only, so it runs with a plain
-interpreter:
-
-```bash
-cd prosperity_rust_backtester/scripts/round4_options
-python3 bs.py                                   # Black-Scholes pricer and IV solver self-test
-python3 exotic_pricers.py --spot 48 --sigma 0.20   # chooser, binary put and knockout put fair values
-```
-
-## Acknowledgments
-
-- The Rust backtester is adapted from
-  [GeyzsoN's prosperity_rust_backtester](https://github.com/GeyzsoN/prosperity_rust_backtester).
-  The team added the traders, the options tooling and the counterparty analysis
-  on top of it.
-- The Python backtester and the web visualizer under `vendor/` are adapted from
-  jmerle's (Jasper van Merle) Prosperity 3
-  [backtester](https://github.com/jmerle/imc-prosperity-3-backtester) and
-  visualizer.
-- IMC Trading for running the competition.
-
-## Limitations
-
-- This is competition code written under 48 to 72 hour round deadlines, not a
-  packaged library. It reads best as a working strategy workspace.
-- The local backtester is close to the hosted exchange but does not reproduce it
-  exactly. The fill model in particular is approximate, which is why some signals
-  were deliberately held back from the first submission.
-- Some datasets, logs and research artifacts are kept for provenance, not because
-  they are active entry points.
+[submission]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/submissions/r4_final_v01_imc_upload.py
+[round notes]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/docs/competition/context/new_context/round_4_trading_round.md
+[evidence]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/docs/verification/2026-09-08.json
+[Round 3 trader]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/official_replays/round3/v12/405092.py#L458-L488
+[Round 1 original]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/archive/round1_round2/traders/Round1/Ash.py
+[Round 2 baseline]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/archive/round1_round2/traders/Round2_space/baseline.py
+[shuffling identities]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/prosperity-research/04_signal_notes/round4/alpha_nulls.md#L31-L37
+[competition archive]: https://github.com/TahaKhanM/Prosperity/tree/8827fac55efa82b896826532bf3030c46f35bb0d
+[Round 5 experiments]: https://github.com/TahaKhanM/Prosperity/blob/8827fac55efa82b896826532bf3030c46f35bb0d/prosperity_rust_backtester/traders/Round5/README.md

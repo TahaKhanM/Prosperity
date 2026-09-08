@@ -1,22 +1,7 @@
 .DS_Store
-.Rhistory
-
-**/.DS_Store
-**/.Rhistory
-**/__pycache__/
-**/*.py[cod]
-**/*.egg-info/
-**/node_modules/
-**/dist/
-**/target/
-
-output/
-
-# Backtest run outputs (regenerated locally, not tracked)
-/runs/
-prosperity_rust_backtester/runs/*
-!prosperity_rust_backtester/runs/.gitkeep
-
-# Build/analysis caches
-**/.ipynb_checkpoints/
-**/*.egg-info/
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+target/
+backtester/runs/
